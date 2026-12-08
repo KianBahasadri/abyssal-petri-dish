@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Abyssal Petri Dish — Live WebGL2 Lenia Artificial Life</title>
+  <meta name="description" content="Real-time 60 FPS WebGL2 continuous artificial life observatory featuring six newly evolved multi-ring Lenia organisms, chimeric collisions, and two-channel endosymbiosis." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="sim-canvas" aria-label="Live WebGL2 Lenia simulation"></canvas>
+  <canvas id="overlay-canvas"></canvas>
+
+  <!-- WebGL fallback notice (hidden when WebGL2 initializes cleanly) -->
+  <div id="fallback-banner" class="fallback-banner hidden">
+    <h2>WebGL2 Float Textures Required</h2>
+    <p id="fallback-msg">Your browser or GPU does not support WebGL2 floating-point framebuffers needed for real-time FFT Lenia.</p>
+  </div>
+
+  <!-- Minimal floating HUD (toggled completely off with H) -->
+  <div id="hud" class="hud">
+    <!-- Top-left title & telemetry -->
+    <header class="hud-brand glass">
+      <div class="brand-row">
+        <span class="pulse-dot" id="status-dot"></span>
+        <h1>Abyssal Petri Dish</h1>
+      </div>
+      <div class="brand-meta">
+        <span id="preset-subtitle">4-Species Bioluminescent Reef</span>
+        <span class="sep">·</span>
+        <span id="telemetry-fps" class="mono">60 FPS</span>
+        <span class="sep">·</span>
+        <span id="telemetry-step" class="mono">t = 0</span>
+      </div>
+    </header>
+
+    <!-- Top-right quick actions -->
+    <div class="hud-actions glass">
+      <button id="btn-pause" class="icon-btn" title="Pause / Resume (Space)">Pause</button>
+      <button id="btn-reset" class="icon-btn" title="Replay Preset (R)">Reset</button>
+      <button id="btn-clear" class="icon-btn" title="Clear Ocean (C)">Clear</button>
+      <button id="btn-drawer" class="icon-btn accent-btn" title="Open Lab Drawer (L)">Lab</button>
+      <button id="btn-fullscreen" class="icon-btn" title="Fullscreen (F)">Fullscreen</button>
+      <button id="btn-hide" class="icon-btn" title="Hide HUD (H)">Hide</button>
+    </div>
+
+    <!-- Bottom-center curated preset bar -->
+    <nav class="preset-bar glass" aria-label="Simulation presets">
+      <button class="preset-btn active" data-preset="reef">
+        <span class="preset-key">1</span> Abyssal Reef
+      </button>
+      <button class="preset-btn" data-preset="collider">
+        <span class="preset-key">2</span> Super-Glider Collider
+      </button>
+      <button class="preset-btn" data-preset="symbiosis">
+        <span class="preset-key">3</span> Endosymbiosis Lab
+      </button>
+      <button class="preset-btn" data-preset="solo">
+        <span class="preset-key">4</span> Solo Tank
+      </button>
+    </nav>
+
+    <!-- Bottom-left active spawner indicator -->
+    <div class="spawn-pill glass" id="spawn-pill">
+      <span class="swatch" id="spawn-swatch"></span>
+      <span class="spawn-label">Click / drag to launch</span>
+      <strong class="species-inline" id="spawn-name">Lunavelum celeris</strong>
+    </div>
+
+    <!-- Bottom-right subtle shortcut hint -->
+    <div class="hint-pill">
+      Drag to aim · Scroll to zoom · Right-click erase · <kbd>H</kbd> hide HUD · <kbd>F</kbd> fullscreen
+    </div>
+
+    <!-- Collapsible Right Lab Drawer -->
+    <aside id="lab-drawer" class="lab-drawer glass collapsed" aria-label="Lab controls">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-eyebrow">SPECIES &amp; OPTICS LAB</div>
+          <div class="drawer-sub">Click any organism to spawn or switch</div>
+        </div>
+        <button id="btn-close-drawer" class="close-btn" aria-label="Close drawer">&times;</button>
+      </div>
+
+      <section class="drawer-section">
+        <div class="section-label">Evolved Species (Seed 20261208)</div>
+        <div id="species-list" class="species-list"></div>
+      </section>
+
+      <section class="drawer-section inspector-card">
+        <div class="inspector-head">
+          <div>
+            <div id="insp-name" class="insp-name">Lunavelum celeris</div>
+            <div id="insp-arch" class="insp-arch">GLIDER</div>
+          </div>
+          <span id="insp-id" class="mono dim">SP-01</span>
+        </div>
+        <p id="insp-note" class="insp-note"></p>
+        <canvas id="genome-canvas" width="292" height="104"></canvas>
+        <div id="insp-stats" class="insp-stats mono"></div>
+      </section>
+
+      <section class="drawer-section sliders">
+        <div class="section-label">Live Parameters</div>
+
+        <label class="slider-row">
+          <span>Speed <strong id="val-speed" class="mono">2×</strong></span>
+          <input id="sl-speed" type="range" min="1" max="4" step="1" value="2" />
+        </label>
+
+        <label class="slider-row">
+          <span>Optical Bloom <strong id="val-bloom" class="mono">0.55</strong></span>
+          <input id="sl-bloom" type="range" min="0" max="1.15" step="0.05" value="0.55" />
+        </label>
+
+        <label class="slider-row">
+          <span>Light Trails <strong id="val-trails" class="mono">0.91</strong></span>
+          <input id="sl-trails" type="range" min="0" max="0.96" step="0.01" value="0.91" />
+        </label>
+
+        <label class="slider-row">
+          <span>Coupling γ <strong id="val-coupling" class="mono">0.00</strong></span>
+          <input id="sl-coupling" type="range" min="-0.25" max="0.35" step="0.01" value="0.00" />
+        </label>
+
+        <label class="slider-row">
+          <span>Camera Zoom <strong id="val-zoom" class="mono">1.00×</strong></span>
+          <input id="sl-zoom" type="range" min="0.55" max="2.4" step="0.05" value="1.0" />
+        </label>
+
+        <label class="toggle-row">
+          <input id="chk-grid" type="checkbox" />
+          <span>Darkfield microscopy reticle grid</span>
+        </label>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Tiny corner restore pill shown only when HUD is hidden -->
+  <button id="btn-show-hud" class="show-hud-pill glass hidden" title="Show HUD (H)">Show HUD (H)</button>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
